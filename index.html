@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>記帳本</title>
+<meta name="theme-color" content="#2f6f5e">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #f5f4f0;
+    --surface: #ffffff;
+    --surface-2: #efeee9;
+    --text: #1d2125;
+    --muted: #667085;
+    --border: #e3e1db;
+    --accent: #2f6f5e;
+    --accent-soft: #e3efea;
+    --accent-ink: #ffffff;
+    --danger: #c0392b;
+    --up: #c0392b;
+    --down: #2f8a5b;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121413;
+      --surface: #1b1e1d;
+      --surface-2: #242826;
+      --text: #e9e7e2;
+      --muted: #9aa19d;
+      --border: #2d3230;
+      --accent: #63b99c;
+      --accent-soft: #1f302a;
+      --accent-ink: #0c1310;
+      --danger: #ef6b5b;
+      --up: #ef6b5b;
+      --down: #63b99c;
+      --shadow: none;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121413; --surface: #1b1e1d; --surface-2: #242826; --text: #e9e7e2; --muted: #9aa19d;
+    --border: #2d3230; --accent: #63b99c; --accent-soft: #1f302a; --accent-ink: #0c1310;
+    --danger: #ef6b5b; --up: #ef6b5b; --down: #63b99c; --shadow: none; color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  header.top {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 16px; padding-top: max(12px, env(safe-area-inset-top));
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
+  }
+  header.top h1 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: .02em; }
+  .status { font-size: 12px; padding: 2px 10px; border-radius: 99px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+  .status.ok { background: var(--accent-soft); color: var(--accent); }
+  .status.err { color: var(--danger); }
+  .spacer { flex: 1; }
+  .icon-btn {
+    border: 1px solid var(--border); background: var(--surface); border-radius: 10px;
+    width: 38px; height: 38px; display: grid; place-items: center; cursor: pointer;
+  }
+  .icon-btn:hover { background: var(--surface-2); }
+
+  main {
+    max-width: 1120px; margin: 0 auto; padding: 16px;
+    display: grid; gap: 16px; grid-template-columns: 1fr;
+  }
+  @media (min-width: 900px) {
+    main { grid-template-columns: 340px 1fr; align-items: start; }
+    #addCard { position: sticky; top: 78px; }
+  }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; font-weight: 650; }
+  .card h3 { font-size: 13px; margin: 0 0 10px; font-weight: 600; color: var(--muted); }
+
+  /* form */
+  .field { display: grid; gap: 6px; margin-bottom: 12px; }
+  .field label, .field .label { font-size: 13px; color: var(--muted); }
+  .input {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--bg); outline: none; min-height: 42px;
+  }
+  .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .amount-input { font-size: 26px; font-weight: 700; padding: 8px 12px; }
+  .cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .cat input { position: absolute; opacity: 0; pointer-events: none; }
+  .cat span {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 8px 2px; border-radius: 10px; border: 1px solid var(--border);
+    font-size: 12px; cursor: pointer; background: var(--bg); text-align: center;
+  }
+  .cat span b { font-size: 20px; font-weight: 400; line-height: 1.2; }
+  .cat input:checked + span { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .cat input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-soft); }
+  .btn {
+    border: 0; border-radius: 10px; padding: 11px 16px; cursor: pointer; font-weight: 600;
+    background: var(--accent); color: var(--accent-ink); width: 100%; min-height: 44px;
+  }
+  .btn:disabled { opacity: .55; cursor: progress; }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .btn-row { display: flex; gap: 8px; }
+
+  /* dashboard */
+  .dash-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
+  .seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; }
+  .seg button {
+    border: 0; background: transparent; padding: 6px 16px; border-radius: 8px; cursor: pointer; color: var(--muted); font-weight: 600;
+  }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .period { display: flex; align-items: center; gap: 6px; }
+  .period strong { min-width: 9.5em; text-align: center; font-size: 15px; }
+  .period .icon-btn { width: 34px; height: 34px; }
+  .today-btn { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 13px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }
+  @media (min-width: 640px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+  .kpi { background: var(--bg); border-radius: 12px; padding: 12px; min-width: 0; }
+  .kpi .k { font-size: 12px; color: var(--muted); }
+  .kpi .v { font-size: 22px; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .kpi.main .v { color: var(--accent); }
+  .delta.up { color: var(--up); } .delta.down { color: var(--down); }
+
+  .grid2 { display: grid; gap: 16px; grid-template-columns: 1fr; }
+  @media (min-width: 640px) { .grid2.cat-grid { grid-template-columns: 200px 1fr; align-items: center; } }
+  .chart-box { position: relative; height: 220px; }
+  .donut-box { position: relative; height: 200px; max-width: 220px; margin: 0 auto; width: 100%; }
+
+  .cat-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .cat-list li { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: center; }
+  .cat-list .bar { height: 6px; border-radius: 3px; background: var(--surface-2); margin-top: 4px; overflow: hidden; }
+  .cat-list .bar i { display: block; height: 100%; border-radius: 3px; }
+  .cat-list .name { font-size: 14px; display: flex; justify-content: space-between; gap: 8px; }
+  .cat-list .pct { color: var(--muted); font-size: 12px; }
+  .cat-list .amt { font-weight: 600; text-align: right; }
+
+  .records { list-style: none; margin: 0; padding: 0; }
+  .records li { display: grid; grid-template-columns: 36px 1fr auto 32px; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+  .records li:first-child { border-top: 0; }
+  .records .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; }
+  .records .t { min-width: 0; }
+  .records .t div:first-child { font-weight: 600; font-size: 14px; }
+  .records .t div:last-child { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .records .a { font-weight: 700; }
+  .del { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 8px; font-size: 16px; }
+  .del:hover { background: var(--surface-2); color: var(--danger); }
+  .records li.day-sep { display: flex; grid-template-columns: none; }
+  .day-sep { font-size: 12px; color: var(--muted); padding: 12px 0 2px; display: flex; justify-content: space-between; border-top: 1px solid var(--border); }
+  .records .day-sep:first-child { border-top: 0; padding-top: 0; }
+  .records .day-sep + li { border-top: 0; }
+  .empty { text-align: center; color: var(--muted); padding: 28px 8px; font-size: 14px; }
+
+  .banner { grid-column: 1 / -1; background: var(--accent-soft); color: var(--text); border-radius: 12px; padding: 12px 14px; font-size: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .banner button { border: 0; background: var(--accent); color: var(--accent-ink); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-weight: 600; }
+
+  dialog { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); padding: 20px; width: min(460px, calc(100vw - 32px)); }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  dialog h2 { margin: 0 0 6px; font-size: 17px; }
+  dialog p.hint { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px);
+    background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px;
+    opacity: 0; transition: .2s; pointer-events: none; z-index: 50; max-width: calc(100vw - 32px);
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .loading { opacity: .5; pointer-events: none; }
+  .stack { display: grid; gap: 16px; min-width: 0; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>💰 記帳本</h1>
+  <span id="status" class="status">本機模式</span>
+  <span class="spacer"></span>
+  <button class="icon-btn" id="refreshBtn" title="重新整理" aria-label="重新整理">↻</button>
+  <button class="icon-btn" id="settingsBtn" title="設定" aria-label="設定">⚙</button>
+</header>
+
+<main>
+  <div id="banner" class="banner" hidden>
+    <span>目前是<strong>本機模式</strong>，資料只存在這個瀏覽器。連上 Google Sheet 才能跨裝置同步。</span>
+    <button id="bannerBtn">連接 Google Sheet</button>
+  </div>
+
+  <section class="card" id="addCard">
+    <h2>新增一筆支出</h2>
+    <form id="addForm" autocomplete="off">
+      <div class="field">
+        <label for="fAmount">金額</label>
+        <input class="input amount-input num" id="fAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0" required>
+      </div>
+      <div class="field">
+        <span class="label">類別</span>
+        <div class="cats" id="fCats" role="radiogroup" aria-label="類別"></div>
+      </div>
+      <div class="field">
+        <label for="fDate">日期</label>
+        <input class="input" id="fDate" type="date" required>
+      </div>
+      <div class="field">
+        <label for="fNote">備註</label>
+        <input class="input" id="fNote" type="text" maxlength="200" placeholder="例如：午餐便當">
+      </div>
+      <button class="btn" id="addBtn" type="submit">記一筆</button>
+    </form>
+  </section>
+
+  <div class="stack" id="dash">
+    <section class="card">
+      <div class="dash-head">
+        <div class="seg" role="group" aria-label="檢視範圍">
+          <button data-view="day">日</button>
+          <button data-view="month">月</button>
+          <button data-view="year">年</button>
+        </div>
+        <div class="period">
+          <button class="icon-btn" id="prevBtn" aria-label="上一期">‹</button>
+          <strong id="periodLabel"></strong>
+          <button class="icon-btn" id="nextBtn" aria-label="下一期">›</button>
+          <button class="today-btn" id="todayBtn">今天</button>
+        </div>
+      </div>
+      <div class="kpis" id="kpis"></div>
+    </section>
+
+    <section class="card" id="trendCard">
+      <h3 id="trendTitle">每日支出</h3>
+      <div class="chart-box"><canvas id="trendChart" aria-label="支出趨勢圖"></canvas></div>
+    </section>
+
+    <section class="card">
+      <h3>類別分布</h3>
+      <div class="grid2 cat-grid">
+        <div class="donut-box"><canvas id="catChart" aria-label="類別分布圖"></canvas></div>
+        <ul class="cat-list" id="catList"></ul>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3 id="recTitle">明細</h3>
+      <ul class="records" id="records"></ul>
+    </section>
+  </div>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" id="settingsForm">
+    <h2>連接 Google Sheet</h2>
+    <p class="hint">貼上 Apps Script「網頁應用程式」的網址。設定只會存在這個瀏覽器，不會上傳到 GitHub。</p>
+    <div class="field">
+      <label for="sUrl">Apps Script 網址</label>
+      <input class="input" id="sUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+    </div>
+    <div class="field">
+      <label for="sToken">密碼 (TOKEN，沒設定可留空)</label>
+      <input class="input" id="sToken" type="password">
+    </div>
+    <div class="field" id="importField" hidden>
+      <label><input type="checkbox" id="sImport"> 把本機模式的 <span id="localCount">0</span> 筆資料匯入 Google Sheet</label>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost" type="button" id="sCancel">取消</button>
+      <button class="btn" type="button" id="sSave">測試並儲存</button>
+    </div>
+    <p class="hint" style="margin-top:12px">清空網址並儲存可切回本機模式。</p>
+  </form>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ===== 類別設定：想加減類別改這裡就好 ===== */
+const CATEGORIES = [
+  { name: '餐費',     icon: '🍱', color: '#e8833a' },
+  { name: '交通費',   icon: '🚌', color: '#3a86e8' },
+  { name: '娛樂費',   icon: '🎮', color: '#9b5de5' },
+  { name: '購物',     icon: '🛍️', color: '#e0507f' },
+  { name: '生活用品', icon: '🧴', color: '#22a699' },
+  { name: '居住',     icon: '🏠', color: '#a07b45' },
+  { name: '醫療',     icon: '💊', color: '#d64545' },
+  { name: '其他',     icon: '📦', color: '#7d8798' },
+];
+
+/* ===== 小工具 ===== */
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const money = n => 'NT$ ' + Math.round(n).toLocaleString('zh-TW');
+const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+const catOf = name => CATEGORIES.find(c => c.name === name) || { name, icon: '📦', color: '#7d8798' };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function lsSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ===== 資料層：有網址就用 Google Sheet，沒有就存本機 ===== */
+const cfg = {
+  get url() { return lsGet('et_url') || ''; },
+  get token() { return lsGet('et_token') || ''; },
+};
+const local = {
+  load() { try { return JSON.parse(lsGet('et_local') || '[]'); } catch { return []; } },
+  save(list) { lsSet('et_local', JSON.stringify(list)); },
+};
+
+async function remoteCall(payload, url = cfg.url, token = cfg.token) {
+  // 一律用 POST，密碼放在 body 而不是網址；
+  // 用 text/plain 送 JSON 可避免 CORS preflight（Apps Script 不支援 OPTIONS）
+  const r = await fetch(url, {
+    method: 'POST', redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ ...payload, token }),
+  });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error);
+  return j.data;
+}
+
+const api = {
+  async list() { return cfg.url ? remoteCall({ action: 'list' }) : local.load(); },
+  async add(entry) {
+    if (cfg.url) return remoteCall({ action: 'add', entry });
+    const l = local.load(); l.push(entry); local.save(l);
+  },
+  async remove(id) {
+    if (cfg.url) return remoteCall({ action: 'delete', id });
+    local.save(local.load().filter(e => e.id !== id));
+  },
+};
+
+/* ===== 狀態 ===== */
+let entries = [];
+let view = lsGet('et_view') || 'month';
+let anchor = new Date();
+let trendChart, catChart;
+
+function setStatus(text, cls) { const s = $('#status'); s.textContent = text; s.className = 'status ' + (cls || ''); }
+
+async function load() {
+  $('#dash').classList.add('loading');
+  setStatus(cfg.url ? '同步中…' : '本機模式', cfg.url ? '' : '');
+  $('#banner').hidden = !!cfg.url;
+  try {
+    entries = (await api.list()).map(e => ({ ...e, amount: Number(e.amount) || 0 }));
+    if (cfg.url) setStatus('已連線 Google Sheet', 'ok');
+  } catch (err) {
+    setStatus('連線失敗', 'err');
+    toast('讀取失敗：' + err.message);
+  }
+  $('#dash').classList.remove('loading');
+  render();
+}
+
+/* ===== 期間計算 ===== */
+function periodKey(d, v) { const s = ymd(d); return v === 'day' ? s : v === 'month' ? s.slice(0, 7) : s.slice(0, 4); }
+function shift(d, v, n) {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  if (v === 'day') x.setDate(x.getDate() + n);
+  else if (v === 'month') {
+    const day = x.getDate(); x.setDate(1); x.setMonth(x.getMonth() + n);
+    x.setDate(Math.min(day, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()));
+  } else {
+    const m = x.getMonth(), day = x.getDate(); x.setDate(1); x.setFullYear(x.getFullYear() + n);
+    x.setDate(Math.min(day, new Date(x.getFullYear(), m + 1, 0).getDate()));
+  }
+  return x;
+}
+function periodLabel(d, v) {
+  if (v === 'day') return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${WEEK[d.getDay()]}）`;
+  if (v === 'month') return `${d.getFullYear()}年${d.getMonth() + 1}月`;
+  return `${d.getFullYear()}年`;
+}
+const sum = list => list.reduce((a, e) => a + e.amount, 0);
+const inKey = key => entries.filter(e => e.date.startsWith(key));
+
+/* ===== 畫面 ===== */
+function render() {
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === view));
+  $('#periodLabel').textContent = periodLabel(anchor, view);
+
+  const key = periodKey(anchor, view);
+  const list = inKey(key);
+  const total = sum(list);
+  const prevTotal = sum(inKey(periodKey(shift(anchor, view, -1), view)));
+
+  renderKpis(list, total, prevTotal);
+  renderTrend(key);
+  renderCats(list, total);
+  renderRecords(list);
+}
+
+function renderKpis(list, total, prevTotal) {
+  const prevName = { day: '前一天', month: '上個月', year: '去年' }[view];
+  let delta = '—', dcls = '';
+  if (prevTotal > 0) {
+    const p = (total - prevTotal) / prevTotal * 100;
+    delta = (p >= 0 ? '▲ ' : '▼ ') + Math.abs(p).toFixed(0) + '%';
+    dcls = p >= 0 ? 'up' : 'down';
+  } else if (total > 0) delta = '新增';
+
+  // 平均
+  let avgLabel, avgVal;
+  const today = new Date();
+  if (view === 'day') {
+    avgLabel = '平均每筆'; avgVal = list.length ? total / list.length : 0;
+  } else if (view === 'month') {
+    const dim = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
+    const isThis = periodKey(today, 'month') === periodKey(anchor, 'month');
+    avgLabel = '日平均'; avgVal = total / (isThis ? today.getDate() : dim);
+  } else {
+    const isThis = today.getFullYear() === anchor.getFullYear();
+    avgLabel = '月平均'; avgVal = total / (isThis ? today.getMonth() + 1 : 12);
+  }
+
+  // 最大類別
+  const by = groupByCat(list);
+  const top = by[0];
+
+  $('#kpis').innerHTML = `
+    <div class="kpi main"><div class="k">總支出</div><div class="v num">${money(total)}</div>
+      <div class="s">比${prevName} <span class="delta ${dcls}">${delta}</span></div></div>
+    <div class="kpi"><div class="k">${avgLabel}</div><div class="v num">${money(avgVal)}</div><div class="s">&nbsp;</div></div>
+    <div class="kpi"><div class="k">筆數</div><div class="v num">${list.length}</div><div class="s">${prevName} ${money(prevTotal)}</div></div>
+    <div class="kpi"><div class="k">最多花在</div><div class="v">${top ? catOf(top.name).icon + ' ' + esc(top.name) : '—'}</div>
+      <div class="s num">${top ? money(top.total) : '&nbsp;'}</div></div>`;
+}
+
+function groupByCat(list) {
+  const m = new Map();
+  list.forEach(e => m.set(e.category, (m.get(e.category) || 0) + e.amount));
+  return [...m].map(([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total);
+}
+
+function chartTheme() {
+  return { text: cssVar('--muted'), grid: cssVar('--border'), accent: cssVar('--accent'), surface: cssVar('--surface') };
+}
+
+function renderTrend(key) {
+  const card = $('#trendCard');
+  if (typeof Chart === 'undefined') { card.hidden = true; return; }
+  let labels, data, title;
+  if (view === 'year') {
+    title = '每月支出';
+    labels = Array.from({ length: 12 }, (_, i) => `${i + 1}月`);
+    data = labels.map((_, i) => sum(inKey(`${key}-${pad(i + 1)}`)));
+  } else {
+    // 月檢視：當月每日；日檢視：該日前後 7 天，方便對照
+    if (view === 'month') {
+      title = '每日支出';
+      const dim = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
+      labels = Array.from({ length: dim }, (_, i) => String(i + 1));
+      data = labels.map((_, i) => sum(inKey(`${key}-${pad(i + 1)}`)));
+    } else {
+      title = '最近 7 天';
+      const days = Array.from({ length: 7 }, (_, i) => shift(anchor, 'day', i - 6));
+      labels = days.map(d => `${d.getMonth() + 1}/${d.getDate()}`);
+      data = days.map(d => sum(inKey(ymd(d))));
+    }
+  }
+  $('#trendTitle').textContent = title;
+  card.hidden = false;
+
+  const t = chartTheme();
+  const hi = view === 'day' ? 6 : -1;
+  const colors = data.map((_, i) => (hi === -1 || i === hi) ? t.accent : t.accent + '66');
+  if (trendChart) trendChart.destroy();
+  trendChart = new Chart($('#trendChart'), {
+    type: 'bar',
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 4, maxBarThickness: 28 }] },
+    options: {
+      maintainAspectRatio: false, animation: { duration: 250 },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => money(c.parsed.y) } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: t.text, autoSkip: true, maxRotation: 0 } },
+        y: { beginAtZero: true, suggestedMax: 100, grid: { color: t.grid }, border: { display: false },
+             ticks: { color: t.text, callback: v => v >= 1000 ? (v / 1000) + 'k' : v } },
+      },
+    },
+  });
+}
+
+function renderCats(list, total) {
+  const by = groupByCat(list);
+  $('#catList').innerHTML = by.length ? by.map(c => {
+    const cat = catOf(c.name), pct = total ? c.total / total * 100 : 0;
+    return `<li><span>${cat.icon}</span>
+      <div><div class="name"><span>${esc(c.name)}</span><span class="pct num">${pct.toFixed(1)}%</span></div>
+      <div class="bar"><i style="width:${pct}%;background:${cat.color}"></i></div></div>
+      <span class="amt num">${money(c.total)}</span></li>`;
+  }).join('') : '<li class="empty" style="display:block">這段期間還沒有支出</li>';
+
+  if (typeof Chart === 'undefined') return;
+  const t = chartTheme();
+  if (catChart) catChart.destroy();
+  catChart = new Chart($('#catChart'), {
+    type: 'doughnut',
+    data: {
+      labels: by.length ? by.map(c => c.name) : ['無資料'],
+      datasets: [{
+        data: by.length ? by.map(c => c.total) : [1],
+        backgroundColor: by.length ? by.map(c => catOf(c.name).color) : [t.grid],
+        borderColor: t.surface, borderWidth: 2,
+      }],
+    },
+    options: {
+      maintainAspectRatio: false, cutout: '68%', animation: { duration: 250 },
+      plugins: { legend: { display: false }, tooltip: { enabled: by.length > 0, callbacks: { label: c => ` ${c.label}：${money(c.parsed)}` } } },
+    },
+    plugins: [{
+      id: 'center',
+      afterDraw(ch) {
+        const { ctx, chartArea: a } = ch;
+        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = cssVar('--muted'); ctx.font = '12px sans-serif';
+        ctx.fillText('合計', (a.left + a.right) / 2, (a.top + a.bottom) / 2 - 12);
+        ctx.fillStyle = cssVar('--text'); ctx.font = 'bold 16px sans-serif';
+        ctx.fillText(money(total), (a.left + a.right) / 2, (a.top + a.bottom) / 2 + 8);
+        ctx.restore();
+      },
+    }],
+  });
+}
+
+function renderRecords(list) {
+  $('#recTitle').textContent = `明細（${list.length} 筆）`;
+  const sorted = [...list].sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  if (!sorted.length) { $('#records').innerHTML = '<li class="empty" style="display:block">沒有紀錄，從左邊新增第一筆吧</li>'; return; }
+
+  const limit = view === 'year' ? 200 : 1000;
+  let html = '', lastDate = '';
+  const dayTotals = {};
+  sorted.forEach(e => dayTotals[e.date] = (dayTotals[e.date] || 0) + e.amount);
+  sorted.slice(0, limit).forEach(e => {
+    if (view !== 'day' && e.date !== lastDate) {
+      const d = new Date(e.date + 'T00:00:00');
+      html += `<li class="day-sep"><span>${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）</span><span class="num">${money(dayTotals[e.date])}</span></li>`;
+      lastDate = e.date;
+    }
+    const c = catOf(e.category);
+    html += `<li>
+      <span class="ic" style="background:${c.color}22">${c.icon}</span>
+      <div class="t"><div>${esc(e.category)}</div><div>${esc(e.note || '—')}</div></div>
+      <span class="a num">${money(e.amount)}</span>
+      <button class="del" data-id="${esc(e.id)}" aria-label="刪除">✕</button></li>`;
+  });
+  if (sorted.length > limit) html += `<li class="empty" style="display:block">只顯示最近 ${limit} 筆，其他請切換到月檢視</li>`;
+  $('#records').innerHTML = html;
+}
+
+/* ===== 事件 ===== */
+function initForm() {
+  $('#fCats').innerHTML = CATEGORIES.map((c, i) => `
+    <label class="cat"><input type="radio" name="cat" value="${esc(c.name)}" ${i === 0 ? 'checked' : ''}>
+    <span><b>${c.icon}</b>${esc(c.name)}</span></label>`).join('');
+  $('#fDate').value = ymd(new Date());
+
+  $('#addForm').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const amount = parseFloat($('#fAmount').value);
+    if (!(amount > 0)) { toast('請輸入大於 0 的金額'); $('#fAmount').focus(); return; }
+    const entry = {
+      id: newId(),
+      date: $('#fDate').value || ymd(new Date()),
+      category: document.querySelector('input[name="cat"]:checked').value,
+      amount, note: $('#fNote').value.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    const btn = $('#addBtn'); btn.disabled = true; btn.textContent = '儲存中…';
+    try {
+      await api.add(entry);
+      entries.push(entry);
+      $('#fAmount').value = ''; $('#fNote').value = '';
+      toast(`已記下 ${entry.category} ${money(amount)}`);
+      render();
+      $('#fAmount').focus();
+    } catch (err) {
+      toast('儲存失敗：' + err.message);
+    } finally {
+      btn.disabled = false; btn.textContent = '記一筆';
+    }
+  });
+}
+
+function initDash() {
+  document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+    view = b.dataset.view; lsSet('et_view', view); render();
+  }));
+  $('#prevBtn').onclick = () => { anchor = shift(anchor, view, -1); render(); };
+  $('#nextBtn').onclick = () => { anchor = shift(anchor, view, 1); render(); };
+  $('#todayBtn').onclick = () => { anchor = new Date(); render(); };
+  $('#refreshBtn').onclick = load;
+
+  $('#records').addEventListener('click', async ev => {
+    const btn = ev.target.closest('.del'); if (!btn) return;
+    const e = entries.find(x => x.id === btn.dataset.id); if (!e) return;
+    if (!confirm(`刪除這筆？\n${e.date} ${e.category} ${money(e.amount)} ${e.note || ''}`)) return;
+    btn.disabled = true;
+    try {
+      await api.remove(e.id);
+      entries = entries.filter(x => x.id !== e.id);
+      toast('已刪除'); render();
+    } catch (err) { toast('刪除失敗：' + err.message); btn.disabled = false; }
+  });
+
+  // 系統深淺色切換時重畫圖表
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
+}
+
+function initSettings() {
+  const dlg = $('#settings');
+  const open = () => {
+    $('#sUrl').value = cfg.url; $('#sToken').value = cfg.token;
+    const n = local.load().length;
+    $('#importField').hidden = !(n > 0 && !cfg.url);
+    $('#localCount').textContent = n; $('#sImport').checked = n > 0;
+    dlg.showModal();
+  };
+  $('#settingsBtn').onclick = open;
+  $('#bannerBtn').onclick = open;
+  $('#sCancel').onclick = () => dlg.close();
+  $('#sSave').onclick = async () => {
+    const url = $('#sUrl').value.trim(), token = $('#sToken').value;
+    const btn = $('#sSave');
+    if (!url) { lsSet('et_url', null); lsSet('et_token', null); dlg.close(); toast('已切換為本機模式'); load(); return; }
+    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { toast('網址看起來不是 Apps Script 網頁應用程式'); return; }
+    btn.disabled = true; btn.textContent = '測試中…';
+    try {
+      await remoteCall({ action: 'ping' }, url, token);
+      lsSet('et_url', url); lsSet('et_token', token);
+      if ($('#sImport').checked && !$('#importField').hidden) {
+        const items = local.load();
+        for (let i = 0; i < items.length; i++) {
+          btn.textContent = `匯入中 ${i + 1}/${items.length}`;
+          await remoteCall({ action: 'add', entry: items[i] });
+        }
+        local.save([]);
+      }
+      dlg.close(); toast('連線成功！'); load();
+    } catch (err) {
+      toast('連線失敗：' + err.message);
+    } finally { btn.disabled = false; btn.textContent = '測試並儲存'; }
+  };
+}
+
+initForm(); initDash(); initSettings(); load();
+</script>
+</body>
+</html>
