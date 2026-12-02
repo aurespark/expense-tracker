@@ -79,11 +79,11 @@ function listEntries_() {
     }
     out.push({
       id: id,
-      date: r[1] instanceof Date ? Utilities.formatDate(r[1], tz, 'yyyy-MM-dd') : String(r[1]),
+      date: isDate_(r[1]) ? Utilities.formatDate(r[1], tz, 'yyyy-MM-dd') : String(r[1]),
       category: String(r[2] || '其他'),
       amount: Number(r[3]) || 0,
       note: String(r[4] || ''),
-      createdAt: r[5] instanceof Date ? r[5].toISOString() : String(r[5] || '')
+      createdAt: isDate_(r[5]) ? r[5].toISOString() : String(r[5] || '')
     });
   });
   return out;
@@ -127,6 +127,12 @@ function deleteEntry_(id) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// 試算表讀出的日期，在 V8 中 instanceof Date 有時會是 false，改用這個判斷
+function isDate_(v) {
+  return Object.prototype.toString.call(v) === '[object Date]' ||
+    (v !== null && typeof v === 'object' && typeof v.getTime === 'function');
 }
 
 // 避免以 = + - @ 開頭的文字被試算表當成公式執行
